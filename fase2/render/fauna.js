@@ -387,6 +387,17 @@ export class Fauna {
       }
     }
 
+    {
+      // Pixel art: caído = deitado; levantando = deitado e depois de pé;
+      // de pé = pastando (a cabeça baixa e sobe sozinha na animação).
+      const anim = f.estado === 'caido' || (f.estado === 'levantando' && f.tl < 1.3) ? 'deitado'
+        : f.estado === 'levantando' ? 'andar' : 'pastar';
+      const quadro = anim === 'andar' ? 0 : null;
+      if (desenharBicho(ctx, f.especie, anim, f.x, f.y + 2, tempo, { esp: pose.dir, quadro, fase: f.h * 5 })) {
+        ctx.restore();
+        return;
+      }
+    }
     ctx.translate(f.x, f.y + 1);
     ctx.scale(pose.dir * L, L);
     ctx.fillStyle = corpo;

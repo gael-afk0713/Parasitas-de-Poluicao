@@ -1,0 +1,44 @@
+{
+ "celula": [
+  16,
+  16
+ ],
+ "pivo": [
+  8,
+  16
+ ],
+ "escala": 2,
+ "animacoes": {
+  "raizes": {
+   "linha": 0,
+   "quadros": 3,
+   "fps": 0,
+   "repete": false
+  },
+  "varzea": {
+   "linha": 1,
+   "quadros": 3,
+   "fps": 0,
+   "repete": false
+  },
+  "clareira": {
+   "linha": 2,
+   "quadros": 3,
+   "fps": 0,
+   "repete": false
+  },
+  "dossel": {
+   "linha": 3,
+   "quadros": 3,
+   "fps": 0,
+   "repete": false
+  },
+  "coracao": {
+   "linha": 4,
+   "quadros": 3,
+   "fps": 0,
+   "repete": false
+  }
+ },
+ "nota": "cada linha = uma área; os 3 quadros são VARIANTES, não animação"
+}

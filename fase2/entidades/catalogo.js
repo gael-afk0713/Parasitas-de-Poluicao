@@ -23,6 +23,9 @@ import {
   TAU, clamp01, lerp, damp, rgba, misturarHex, easeOutCubic, easeOutBack, Rng, sobrepoe, hash2,
 } from '../core/mat.js';
 import { luzRadial } from '../render/renderizador.js';
+// Pixel art (arte/pixel/objetos): cada `desenhar` tenta ela primeiro e cai
+// no desenho em código enquanto a folha não carregou.
+import { desenharObjeto } from '../render/pixel-arte.js';
 import { criarParasita } from './parasitas.js';
 import { criarChefe } from './chefes.js';
 import { Fogo, TroncoCaindo, Fumaca, BichoPreso } from './perigos.js';
@@ -91,6 +94,14 @@ class Semente {
     }
   }
   desenhar(ctx, tema) {
+    {
+      const flut = Math.round(Math.sin(this.t * 1.7) * 2) * 2;
+      const r = this.recuo;
+      const anim = this.abrindo <= 0 ? 'fechada' : this.abrindo >= 1 ? 'aberta' : 'abrindo';
+      const quadro = anim === 'abrindo' ? Math.min(3, Math.floor(this.abrindo * 4)) : null;
+      if (desenharObjeto(ctx, 'semente', anim, this.x + 14 + (r > 0 ? Math.sin(r * 34) * r * 3 : 0),
+        this.y + 14 + flut, this.t, { quadro, sx: 1 - r * 0.22, sy: 1 - r * 0.22 })) return;
+    }
     const flut = Math.sin(this.t * 1.7) * 4;
     const cx = this.x + 14, cy = this.y + 14 + flut;
     const abre = easeOutBack(this.abrindo);
@@ -148,6 +159,8 @@ class PontoSalvamento {
     }
   }
   desenhar(ctx, tema) {
+    if (desenharObjeto(ctx, 'salvamento', this.ativo ? 'ativo' : 'inativo',
+      this.x + 18, this.y + this.altura + 1, this.t)) return;
     const cx = this.x + 18, base = this.y + this.altura;
     // Pequeno monólito de raiz enrolada.
     ctx.fillStyle = tema.terreno;
@@ -199,6 +212,12 @@ class Altar {
     }
   }
   desenhar(ctx, tema) {
+    if (desenharObjeto(ctx, 'altar', 'pedra', this.x + 22, this.y + this.altura + 1, 0)) {
+      const flut = Math.round(Math.sin(this.t * 1.4) * 1.5) * 2;
+      desenharObjeto(ctx, 'emblema', this.usado ? 'apagado' : 'aceso',
+        this.x + 22, this.y + this.altura - 70 + flut, this.t, { alfa: this.usado ? 0.6 : 1 });
+      return;
+    }
     const cx = this.x + 22, base = this.y + this.altura;
     ctx.fillStyle = misturarHex(tema.terreno, tema.borda, 0.4);
     ctx.strokeStyle = tema.borda;
@@ -257,6 +276,8 @@ class Fonte {
   }
   desenhar(ctx, tema) {
     if (this.usada) return;
+    if (desenharObjeto(ctx, 'fonte', 'brilho', this.x + 12,
+      this.y + 12 + Math.round(Math.sin(this.t * 2.3) * 1.5) * 2, this.t)) return;
     const flut = Math.sin(this.t * 2.3) * 3;
     ctx.fillStyle = tema.crista;
     ctx.beginPath();
@@ -326,6 +347,8 @@ class Portao {
   }
 
   desenhar(ctx, tema) {
+    if (desenharObjeto(ctx, 'portao', 'abrir', this.x + 16, this.y, 0,
+      { quadro: Math.round(easeOutCubic(this.abertura) * 5), alfa: 1 - this.abertura * 0.4 })) return;
     const a = easeOutCubic(this.abertura);
     const cx = this.x + 16;
     ctx.save();
@@ -548,6 +571,13 @@ class Barreira {
      primeiro e as nervuras correm por cima de todas elas. */
   desenharFundo(ctx, tema) {
     const d = clamp01(this.dissolvendo);
+    /* Pixel: a BORDA vai no fundo (todas as células), o CORPO no passe
+       normal. O corpo de cada vizinha cobre o anel da outra, então só acende
+       a borda onde a parede termina — a mesma ideia do contorno vetorial. */
+    const v = `v${Math.floor(hash2(this.cx, this.cy, 61) * 3)}`;
+    if (desenharObjeto(ctx, 'barreira-borda', v, this.x + 16 + Math.round(this.jx / 2) * 2,
+      this.y + 16 + Math.round(this.jy / 2) * 2, this.t * this.pulsoVel + this.fase,
+      { alfa: 1 - d, sx: 1 + d * 0.35, sy: 1 + d * 0.35 })) { this._pixel = true; return; }
     this._atualizarBorda();
     ctx.save();
     ctx.globalAlpha = 1 - d;
@@ -562,6 +592,12 @@ class Barreira {
 
   desenhar(ctx, tema) {
     const d = clamp01(this.dissolvendo);
+    if (this._pixel) {
+      const v = `v${Math.floor(hash2(this.cx, this.cy, 61) * 3)}`;
+      if (desenharObjeto(ctx, 'barreira', v, this.x + 16 + Math.round(this.jx / 2) * 2,
+        this.y + 16 + Math.round(this.jy / 2) * 2, this.t * this.pulsoVel + this.fase,
+        { alfa: 1 - d, sx: 1 + d * 0.35, sy: 1 + d * 0.35 })) return;
+    }
     const pulso = this._atualizarBorda();
     const b = this._borda;
     const cx = this.x + 16 + this.jx, cy = this.y + 16 + this.jy;
@@ -669,6 +705,10 @@ class Lapide {
     } else if (!alvo && this.perto < 0.1) this._mostrou = false;
   }
   desenhar(ctx, tema) {
+    if (desenharObjeto(ctx, 'lapide', 'apagada', this.x + 14, this.y + this.altura + 1, 0)) {
+      desenharObjeto(ctx, 'lapide', 'acesa', this.x + 14, this.y + this.altura + 1, 0, { alfa: this.perto });
+      return;
+    }
     const cx = this.x + 14, base = this.y + this.altura;
     ctx.fillStyle = misturarHex(tema.terreno, tema.borda, 0.5);
     ctx.strokeStyle = tema.borda;
@@ -990,6 +1030,8 @@ class Fragmento {
     });
   }
   desenhar(ctx, tema) {
+    if (desenharObjeto(ctx, 'fragmento', 'girar', this.x + 11,
+      this.y + 11 + Math.round(Math.sin(this.t * 1.9) * 1.75) * 2, this.t)) return;
     const cx = this.x + 11, cy = this.y + 11 + Math.sin(this.t * 1.9) * 3.5;
     ctx.save();
     ctx.translate(cx, cy);

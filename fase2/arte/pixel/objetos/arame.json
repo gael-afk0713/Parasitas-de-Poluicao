@@ -1,0 +1,19 @@
+{
+ "celula": [
+  68,
+  26
+ ],
+ "pivo": [
+  34,
+  24
+ ],
+ "escala": 2,
+ "animacoes": {
+  "arame": {
+   "linha": 0,
+   "quadros": 1,
+   "fps": 0,
+   "repete": false
+  }
+ }
+}

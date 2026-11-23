@@ -1,0 +1,25 @@
+{
+ "celula": [
+  16,
+  24
+ ],
+ "pivo": [
+  8,
+  24
+ ],
+ "escala": 2,
+ "animacoes": {
+  "laranja": {
+   "linha": 0,
+   "quadros": 6,
+   "fps": 10,
+   "repete": true
+  },
+  "quimica": {
+   "linha": 1,
+   "quadros": 6,
+   "fps": 10,
+   "repete": true
+  }
+ }
+}

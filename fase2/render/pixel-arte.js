@@ -20,11 +20,12 @@
    ========================================================================= */
 
 import { clamp01, hash2 } from '../core/mat.js';
-import { SOLIDO, PLATAFORMA, PERIGO, VAZIO } from '../mundo/terreno.js';
+import { SOLIDO, PLATAFORMA, PERIGO, VAZIO, AGUA } from '../mundo/terreno.js';
 import { pertoDePerigo } from '../mundo/perigo.js';
+import { forcaFogo, focoDeLuz, chamaDe } from './catastrofe.js';
 
 const BASE = new URL('../arte/pixel/', import.meta.url).href;
-const V = '?v=1';
+const V = '?v=4';
 const ESC = 2;            // px de mundo por px de arte
 const T = 16;             // px de arte por tile
 
@@ -37,6 +38,7 @@ const ARVORES = {
   dossel: ['1-alta', '2-torta', '3-bifurcada', '4-sumauma', '5-emergente'],
   coracao: ['1-alta', '2-torta', '3-bifurcada', '4-sumauma', '5-ancestral'],
 };
+const AREA_ESPINHO = { raizes: 'raizes', varzea: 'varzea', clareira: 'clareira', dossel: 'dossel', coracao: 'coracao' };
 /* Velocidade de cada camada de montanha (a 1 é a mais perto). */
 const VEL = [0.58, 0.38, 0.22, 0.10];
 
@@ -50,7 +52,12 @@ function img(rel) {
     e = { im: new Image(), ok: false, erro: false };
     e.im.decoding = 'async';
     e.im.onload = () => { e.ok = true; };
-    e.im.onerror = () => { e.erro = true; console.warn('[fase2] pixel art não carregou:', rel); };
+    // Falha (rede instável) não fica gravada: some do cache e tenta de novo
+    // daqui a pouco, senão a peça ficava no desenho antigo até recarregar.
+    e.im.onerror = () => {
+      console.warn('[fase2] pixel art não carregou:', rel);
+      setTimeout(() => _imgs.delete(rel), 2000);
+    };
     e.im.src = BASE + rel + V;
     _imgs.set(rel, e);
   }
@@ -71,7 +78,10 @@ function json(rel) {
   if (!e) {
     e = { dados: null };
     fetch(BASE + rel + V).then((r) => r.json()).then((d) => { e.dados = d; })
-      .catch(() => console.warn('[fase2] pixel art: json não carregou:', rel));
+      .catch(() => {
+        console.warn('[fase2] pixel art: json não carregou:', rel);
+        setTimeout(() => _jsons.delete(rel), 2000);
+      });
     _jsons.set(rel, e);
   }
   return e.dados;
@@ -140,6 +150,104 @@ export function desenharMontanhas(render, sala, mundo) {
   return true;
 }
 
+/* -------------------------------------------------------- primeiro plano -- */
+
+/**
+ * A moldura da frente em pixel: galho pendendo de um canto do alto, moita
+ * na borda de baixo e, onde a área queima, toco em brasa. Como a antiga, some
+ * perto do Guardião (nunca o cobre) e troca de seca pra viva com a pureza.
+ * @returns {boolean} se desenhou
+ */
+export function desenharMolduraPixel(render, mundo) {
+  const sala = mundo.sala;
+  const gal = folha('objetos/moldura-galho'), moi = folha('objetos/moldura-moita');
+  const toco = folha('objetos/toco'), fogo = folha('objetos/fogo');
+  if (!sala || !gal || !moi || !toco || !fogo) return false;
+  const P = 1.34;
+  const tempo = mundo.laco?.tempo ?? 0;
+  const pureza = clamp01(mundo.tema.pureza ?? 0);
+  const u = clamp01((pureza - 0.35) / 0.4);
+  const viva = u * u * (3 - 2 * u);
+  const sem = sala.def.semente ?? 7;
+  const fogoForca = forcaFogo(sala.area, pureza);
+  const fogos = [];
+  render.camada(P, (ctx, tema, camera) => {
+    ctx.imageSmoothingEnabled = false;
+    const vw = camera.largura / camera.zoom, vh = camera.altura / camera.zoom;
+    const esq = camera.viewX * P, yTopo = camera.viewY * P, yBase = yTopo + vh;
+    const j = mundo.jogador;
+    const refX = (j ? j.centroX : camera.viewX + vw / 2) * P;
+    const alfaPorDist = (x) => clamp01((Math.abs(x - refX) - vw * 0.2) / (vw * 0.16));
+    const E = Math.max(2, Math.round(vh * 0.34 / 112 * 2) / 2);   // escala do galho
+
+    // Galhos: um por lado (um terço dos lados fica sem), entrando pela borda.
+    for (const lado of [1, -1]) {
+      if (hash2(sem, lado + 3, 907) > 0.67) continue;
+      const x = lado > 0 ? esq : esq + vw;
+      const al = alfaPorDist(x + lado * 96 * E * 0.3);
+      const v = hash2(sem, lado, 911) < 0.5 ? 0 : 1;
+      for (const [anim, a] of [['seco', 1 - viva], ['vivo', viva]]) {
+        if (a * al < 0.02) continue;
+        const an = gal.j.animacoes[anim];
+        ctx.save();
+        ctx.globalAlpha = a * al;
+        ctx.translate(Math.round(x), Math.round(yTopo - 6));
+        ctx.scale(lado, 1);
+        ctx.drawImage(gal.im, v * 96, an.linha * 112, 96, 112, 0, 0, 96 * E, 112 * E);
+        ctx.restore();
+      }
+    }
+
+    // Moitas presas à base da tela, ancoradas no mundo (rolam com o parallax).
+    const EM = 3, passo = 430;
+    for (let x = Math.floor((esq - passo) / passo) * passo; x <= esq + vw + passo; x += passo) {
+      const h = hash2(x, 811, 5);
+      if (h > 0.7) continue;
+      const px = x + (hash2(x, 813, 5) - 0.5) * passo * 0.4;
+      const al = alfaPorDist(px);
+      const v = h < 0.35 ? 0 : 1;
+      for (const [anim, a] of [['seca', 1 - viva], ['viva', viva]]) {
+        if (a * al < 0.02) continue;
+        const an = moi.j.animacoes[anim];
+        ctx.globalAlpha = a * al;
+        ctx.drawImage(moi.im, v * 128, an.linha * 48, 128, 48,
+          Math.round(px - 64 * EM), Math.round(yBase - 44 * EM), 128 * EM, 48 * EM);
+      }
+    }
+
+    // Tocos em brasa, onde a área ainda queima.
+    if (fogoForca > 0.05) {
+      const linha = fogo.j.animacoes[linhaFogo(sala.area)].linha;
+      for (let x = Math.floor((esq - 1150) / 1150) * 1150; x <= esq + vw + 1150; x += 1150) {
+        const h = hash2(x, 877, 3);
+        if (h > 0.6) continue;
+        const px = Math.round(x + (hash2(x, 881, 3) - 0.5) * 575);
+        const al = alfaPorDist(px);
+        if (al < 0.04) continue;
+        const ET = 3, EF = 2;
+        ctx.globalAlpha = al;
+        ctx.drawImage(toco.im, 0, 0, 40, 48, px - 20 * ET, yBase - 47 * ET, 40 * ET, 48 * ET);
+        const q = Math.floor(tempo * 10 + h * 6) % 6;
+        ctx.globalAlpha = al * fogoForca;
+        // Chama menor que o toco, acesa DENTRO do topo quebrado.
+        for (const dx of [-4, 3]) {
+          ctx.drawImage(fogo.im, ((q + (dx > 0 ? 3 : 0)) % 6) * 16, linha * 24, 16, 24,
+            px + dx * ET - 8 * EF, yBase - 34 * ET - 24 * EF, 16 * EF, 24 * EF);
+        }
+        fogos.push([px, yBase - 40 * ET, al * fogoForca]);
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
+  if (fogos.length) {
+    const ch = chamaDe(sala.area);
+    render.emissivo(P, (ctx) => {
+      for (const [x, y, a] of fogos) focoDeLuz(ctx, x, y, 160, ch.meio, 0.35 * a);
+    });
+  }
+  return true;
+}
+
 /* ---------------------------------------------------------------- terreno -- */
 
 const PECAS_CHAO = ['borda-esq', 'borda-dir', 'meio-1', 'meio-2', 'meio-3',
@@ -191,12 +299,14 @@ export class TerrenoPixel {
   _montar() {
     const pol = this._pecas('poluido'), res = this._pecas('restaurado');
     const pp = this._plataformas('poluida'), pr = this._plataformas('restaurada');
-    if (!pol || !res || !pp || !pr) return false;
-    this.telas = [this._tela(pol, pp), this._tela(res, pr)];
+    const esp = folha('objetos/espinhos');
+    if (!pol || !res || !pp || !pr || !esp) return false;
+    this.telas = [this._tela(pol, pp, esp), this._tela(res, pr, esp)];
+    this.espinhosNaTela = true;
     return true;
   }
 
-  _tela(pc, plats) {
+  _tela(pc, plats, esp) {
     const t = this.terreno;
     const c = document.createElement('canvas');
     // Uma faixa de T px a mais em cima: o capim da primeira linha sai do tile.
@@ -262,6 +372,23 @@ export class TerrenoPixel {
       for (let mx = x + ponta; mx < x + larg - ponta; mx += 16) {
         const w = Math.min(16, x + larg - ponta - mx);
         g.drawImage(im, 24, 0, w, 48, mx, y, w, 48);
+      }
+    }
+    // 4 · espinhos (tiles de PERIGO): crescem da superfície em que encostam.
+    if (esp) {
+      const linha = esp.j.animacoes[AREA_ESPINHO[this.pasta] ?? 'raizes'].linha;
+      for (let cy = 0; cy < t.altura; cy++) {
+        for (let cx = 0; cx < t.largura; cx++) {
+          if (t.em(cx, cy) !== PERIGO) continue;
+          const abaixo = this._solido(cx, cy + 1) || t.em(cx, cy + 1) === PERIGO;
+          const praBaixo = !abaixo && this._solido(cx, cy - 1);
+          const v = Math.floor(hash2(cx, cy, this.semente + 41) * 3);
+          g.save();
+          g.translate(cx * T, Y(cy) + (praBaixo ? 0 : T));
+          if (praBaixo) g.scale(1, -1);
+          g.drawImage(esp.im, v * T, linha * T, T, T, 0, -T, T, T);
+          g.restore();
+        }
       }
     }
     return c;
@@ -350,6 +477,132 @@ export class TerrenoPixel {
     return true;
   }
 
+  /* --------------------------------------------------------------- água -- */
+
+  /**
+   * Água em pixel: corpo em faixas de cor por profundidade (sem degradê
+   * liso), lâmina animada na superfície e o que boia nela — lixo na sala
+   * suja, vitória-régia na restaurada. Vai DEPOIS das entidades (submerge).
+   */
+  desenharAgua(ctx, tema, camera, tempo = 0) {
+    const lam = folha('objetos/agua');
+    const aL = img('itens/lixo.png'), aV = img('itens/vida.png');
+    const jL = json('itens/lixo.json'), jV = json('itens/vida.json');
+    if (!lam || !aL || !aV || !jL || !jV) return false;
+    const t = this.terreno, tl = t.tile;
+    const pureza = clamp01(tema.pureza ?? 0);
+    const v = camera.areaVisivel?.(64) ?? { x: 0, y: 0, largura: t.larguraPx, altura: t.alturaPx };
+    const cx0 = Math.max(0, Math.floor(v.x / tl)), cx1 = Math.min(t.largura - 1, Math.ceil((v.x + v.largura) / tl));
+    const cy0 = Math.max(0, Math.floor(v.y / tl)), cy1 = Math.min(t.altura - 1, Math.ceil((v.y + v.altura) / tl));
+    const mistura = (a, b) => a.map((c, i) => Math.round(c + (b[i] - c) * pureza));
+    // Suja: verde-lodo escuro e quase opaca; limpa: azul-esverdeada e clara.
+    const tons = [mistura([42, 50, 30], [52, 124, 130]), mistura([30, 37, 22], [38, 96, 110]),
+      mistura([20, 25, 15], [28, 72, 92])];
+    const alfas = [0.78 - 0.16 * pureza, 0.84 - 0.16 * pureza, 0.9 - 0.16 * pureza];
+    /* Objeto posto dentro d'água (semente, fragmento...) ocupa o tile como
+       VAZIO no mapa: sem isto ficava um buraco quadrado na água. Vazio com
+       água em cima, ou dos dois lados, conta como água. */
+    const ehAgua = (x, y) => {
+      const k = t.em(x, y);
+      if (k === AGUA) return true;
+      return k === VAZIO && (t.em(x, y - 1) === AGUA
+        || (t.em(x - 1, y) === AGUA && t.em(x + 1, y) === AGUA));
+    };
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        if (!ehAgua(cx, cy)) continue;
+        // Profundidade contada da SUPERFÍCIE da coluna. Coluna sem ar em cima
+        // (debaixo de rocha ou de plataforma: canal alagado) é toda funda.
+        let topo = cy;
+        while (topo > 0 && ehAgua(cx, topo - 1)) topo--;
+        const prof = t.em(cx, topo - 1) === VAZIO ? Math.min(2, cy - topo) : 2;
+        const [r, gg, b] = tons[prof];
+        ctx.fillStyle = `rgba(${r},${gg},${b},${alfas[prof]})`;
+        ctx.fillRect(cx * tl, cy * tl, tl, tl);
+        // Um risco de correnteza por tile, andando devagar (textura em pixel).
+        const h = hash2(cx, cy, this.semente + 71);
+        const dx = Math.floor(((tempo * (6 + h * 8) + h * 32) % tl) / ESC) * ESC;
+        ctx.fillStyle = `rgba(${r + 22},${gg + 24},${b + 18},${alfas[prof] * 0.8})`;
+        ctx.fillRect(cx * tl + dx, cy * tl + 6 + Math.floor(h * 10) * 2, Math.min(8, tl - dx), 2);
+      }
+    }
+    // lâmina + o que boia
+    const boiaLixo = ['garrafa-pet', 'sacola', 'isopor', 'galao'].map((n) => jL.itens[n]).filter(Boolean);
+    const regia = jV.itens['vitoria-regia'];
+    const f = Math.floor(tempo * 5);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        if (!ehAgua(cx, cy) || ehAgua(cx, cy - 1) || t.em(cx, cy - 1) !== VAZIO) continue;
+        const x = cx * tl, y = cy * tl;
+        for (const [anim, a] of [['suja', 1 - pureza], ['limpa', pureza]]) {
+          if (a < 0.02) continue;
+          const an = lam.j.animacoes[anim];
+          ctx.globalAlpha = a;
+          ctx.drawImage(lam.im, (f % an.quadros) * 32 + (cx & 1) * 16, an.linha * 6, 16, 6, x, y - 2 * ESC, tl, 12);
+        }
+        const h = hash2(cx, cy, this.semente + 61);
+        if (h < 0.14) {
+          const lixo = h < 0.08;
+          const d = lixo ? boiaLixo[Math.floor(h * 1000) % boiaLixo.length] : regia;
+          const al = lixo ? clamp01(1 - pureza / 0.5) : clamp01((pureza - 0.4) / 0.4);
+          if (d && al > 0.02) {
+            const j = lixo ? jL : jV;
+            const [cw, ch] = j.celula, [px, py] = j.pivo;
+            const bob = Math.round(Math.sin(tempo * 1.3 + h * 50));
+            ctx.globalAlpha = al;
+            ctx.drawImage(lixo ? aL : aV, 0, d.linha * ch, cw, ch,
+              x + tl / 2 - px * ESC, y + 6 + bob * 2 - py * ESC, cw * ESC, ch * ESC);
+          }
+        }
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
+  /* ------------------------------------------------------------ subsolo -- */
+
+  /**
+   * Fundo da sala embaixo da terra: a própria terra da área (os pedaços de
+   * preenchimento do chão), escurecida e com parallax, e raízes penduradas
+   * do teto — que ganham fungo aceso com a pureza.
+   */
+  desenharSubsolo(render, sala, mundo) {
+    const p = this.pasta;
+    const pc = todas([1, 2, 3].map((i) => `${p}/chao/preenchimento-${i}-poluido.png`));
+    const rz = folha('objetos/raizes-subsolo');
+    if (!pc || !rz) return false;
+    const pureza = clamp01(mundo.tema.pureza ?? 0);
+    const P = 0.6;
+    render.camada(P, (ctx, tema, camera) => {
+      ctx.imageSmoothingEnabled = false;
+      const vw = camera.largura / camera.zoom, vh = camera.altura / camera.zoom;
+      const x0 = camera.viewX * P, y0 = camera.viewY * P;
+      const L = 32 * ESC;
+      for (let y = Math.floor(y0 / L) * L; y < y0 + vh; y += L) {
+        for (let x = Math.floor(x0 / L) * L; x < x0 + vw; x += L) {
+          const i = Math.floor(hash2(x / L, y / L, 913) * 3);
+          ctx.drawImage(pc[i], x, y, L, L);
+        }
+      }
+      ctx.fillStyle = 'rgba(6,5,8,0.66)';
+      ctx.fillRect(x0 - 2, y0 - 2, vw + 4, vh + 4);
+      const RL = 128 * ESC;
+      for (let x = Math.floor(x0 / RL) * RL; x < x0 + vw; x += RL) {
+        for (const [anim, a] of [['seca', 1 - pureza], ['viva', pureza]]) {
+          if (a < 0.02) continue;
+          const an = rz.j.animacoes[anim];
+          ctx.globalAlpha = a * 0.9;
+          ctx.drawImage(rz.im, 0, an.linha * 56, 128, 56, x, 0, RL, 56 * ESC);
+        }
+      }
+      ctx.globalAlpha = 1;
+    });
+    return true;
+  }
+
   /* -------------------------------------------------------------- itens -- */
 
   _planejarItens(nLixo, nVida) {
@@ -405,36 +658,55 @@ export class TerrenoPixel {
 
 /* ---------------------------------------------------------------- bichos -- */
 
-const _bichos = {};
 /**
- * Sprite de bicho: `{ im, j }` ou null. `nome` é o arquivo em arte/pixel/bichos.
+ * Folha de sprites `arte/pixel/<rel>.png` + `.json`: `{ im, j }` ou null
+ * enquanto não carregou.
  */
-export function bicho(nome) {
-  const im = img(`bichos/${nome}.png`);
-  const j = json(`bichos/${nome}.json`);
-  return im && j ? (_bichos[nome] ??= { im, j }) : null;
+export function folha(rel) {
+  const im = img(`${rel}.png`);
+  const j = json(`${rel}.json`);
+  return im && j ? { im, j } : null;
 }
 
 /**
- * Desenha um quadro de animação de bicho com o pivô em (x, y).
- * @returns {boolean}
+ * Desenha um quadro de uma folha com o pivô em (x, y).
+ * `quadro` fixa o quadro; senão ele sai de `tempo` × fps da animação.
+ * @returns {boolean} false se a folha ainda não carregou (o chamador usa o
+ *   desenho antigo)
  */
-export function desenharBicho(ctx, nome, anim, x, y, tempo, { esp = 1, alfa = 1, fase = 0, escala = 1 } = {}) {
-  const b = bicho(nome);
+export function desenharSprite(ctx, rel, anim, x, y, tempo = 0,
+  { esp = 1, alfa = 1, fase = 0, escala = 1, quadro = null, rot = 0, sx = 1, sy = 1 } = {}) {
+  const b = folha(rel);
   if (!b) return false;
+  if (alfa <= 0.005) return true;
   const a = b.j.animacoes[anim] ?? Object.values(b.j.animacoes)[0];
   const [cw, ch] = b.j.celula, [px, py] = b.j.pivo;
-  const q = a.quadros > 1 ? Math.floor(tempo * (a.fps || 1) + fase) % a.quadros : 0;
+  let q = quadro ?? (a.quadros > 1 ? Math.floor(tempo * (a.fps || 1) + fase) : 0);
+  q = a.repete === false && quadro == null ? Math.min(a.quadros - 1, q) : ((q % a.quadros) + a.quadros) % a.quadros;
   const e = ESC * escala;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha *= alfa;
   ctx.translate(Math.round(x), Math.round(y));
-  ctx.scale(esp, 1);
+  if (rot) ctx.rotate(rot);
+  ctx.scale(esp * sx, sy);
   ctx.drawImage(b.im, q * cw, a.linha * ch, cw, ch, -px * e, -py * e, cw * e, ch * e);
   ctx.restore();
   return true;
 }
+
+/** Atalho dos bichos (`arte/pixel/bichos/<nome>`). */
+export function desenharBicho(ctx, nome, anim, x, y, tempo, op = {}) {
+  return desenharSprite(ctx, `bichos/${nome}`, anim, x, y, tempo, op);
+}
+
+/** Objetos e perigos (`arte/pixel/objetos/<nome>`). */
+export function desenharObjeto(ctx, nome, anim, x, y, tempo, op = {}) {
+  return desenharSprite(ctx, `objetos/${nome}`, anim, x, y, tempo, op);
+}
+
+/** Linha do fogo da área: o Coração queima em química. */
+export const linhaFogo = (area) => (area === 'coracao' ? 'quimica' : 'laranja');
 
 /* -------------------------------------------------------------- guardião -- */
 

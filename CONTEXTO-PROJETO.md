@@ -1519,16 +1519,35 @@ Tudo sai de código:
     `meio-*`/`borda-*` (linha 16 do pedaço = topo do tile), plataformas com as
     ilhas (4 tiles = uma ilha inteira; outras larguras = pontas + miolo
     repetido), sala subterrânea com `caverna-*`. A pureza faz o crossfade.
-    Perigos e água continuam em código (`ArteTerreno`). Com o terreno em
-    pixel, `Decor` e o lixo/folhas do Canva (`chao.js`) não são desenhados.
+    Os espinhos (`objetos/espinhos`, uma linha por área) são assados na
+    mesma tela: apontam pra cima no chão e pra baixo no teto. Com o terreno
+    em pixel, `Decor` e o lixo/folhas do Canva (`chao.js`) não são desenhados.
+  - Água: `TerrenoPixel.desenharAgua` — corpo por tile em 3 faixas de
+    profundidade (contada da superfície da coluna), risco de correnteza,
+    lâmina animada suja/limpa na superfície e lixo (some) / vitória-régia
+    (nasce) boiando. Tile vazio com água em cima ou dos dois lados (objeto
+    posto dentro d'água) conta como água.
+  - Sala subterrânea: `TerrenoPixel.desenharSubsolo` (terra da área em
+    parallax escurecida + `objetos/raizes-subsolo` seca/viva).
+  - Primeiro plano: `desenharMolduraPixel` (galho do topo, moita na base,
+    toco em brasa onde a área queima) no lugar de `desenharPrimeiroPlano`.
   - Árvores: em chão de 3 tiles de largura com 5 de ar em cima, longe de
     perigo, atrás do terreno. Itens: lixo some com a pureza, vida nasce.
   - Guardião: `GuardiaoPixel` (prioridade sobre a folha por IA, que vira
     reserva); a pose sai do mesmo `SpriteGuardiao.quadro(j)` e vira o nome da
     animação; o golpe usa o progresso real do ataque.
-  - Animais: `Bichos` (urubus, fauna da restaurada, pendurados) e as aves de
-    `Fauna` usam `pixel/bichos`. O bicho ferido continua em código.
-  - Tudo cai pro desenho antigo enquanto as imagens não carregam.
+  - Animais: `Bichos` (urubus, fauna da restaurada, pendurados), as aves de
+    `Fauna` e o bicho ferido usam `pixel/bichos`.
+  - Objetos e perigos (`python fase2/arte/preparar-pixel-objetos.py` ->
+    `pixel/objetos/`, prévia em `_previa/objetos.png`): semente, salvamento,
+    altar + emblema, fonte, fragmento, lápide, portão (quadro pela abertura),
+    barreira (corpo + borda), fogo (laranja / química no Coração), galho que
+    cai, fumaça, bicho preso (tora, piche, arame, anel de fogo). Desenho via
+    `desenharObjeto` / `desenharBicho` / `desenharSprite`.
+  - Continua em código: parasitas, chefes e os projéteis deles; céu, névoa,
+    partículas e o brilho de aviso embaixo do galho.
+  - Tudo cai pro desenho antigo enquanto as imagens não carregam (falha de
+    rede não fica gravada: o carregador tenta de novo em 2 s).
     `fase2.html?antigo` força o cenário antigo, pra comparar.
 - **Parasitas redesenhados (em andamento, fora do jogo)**: estilo novo pixel
   a pixel (máscara à mão + regra fixa de luz, um olho de lado, uma cor de

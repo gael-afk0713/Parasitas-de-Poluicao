@@ -19,7 +19,7 @@ import {
 import { desenharParticulas, desenharNevoa } from './render/particulas.js';
 import { desenharSubsolo } from './render/subsolo.js';
 // Cenário em pixel art: se as imagens não carregarem, vale o desenho em código.
-import { desenharMontanhas, TerrenoPixel } from './render/pixel-arte.js';
+import { desenharMontanhas, TerrenoPixel, desenharMolduraPixel } from './render/pixel-arte.js';
 import * as parallaxModulo from './render/parallax.js';
 import { nomeArea } from './render/paleta.js';
 import { criarEntidade } from './entidades/catalogo.js';
@@ -233,7 +233,7 @@ function quadro(alpha, dtReal) {
   }
   const px = pixelDaSala.arte;
   if (subterranea) {
-    desenharSubsolo(render, sala, mundo);
+    if (!px?.desenharSubsolo(render, sala, mundo)) desenharSubsolo(render, sala, mundo);
   } else if (px && desenharMontanhasPixel(sala)) {
     // montanhas em pixel no lugar do horizonte e das camadas vetoriais
   } else {
@@ -260,7 +260,8 @@ function quadro(alpha, dtReal) {
     }
     if (terrenoPixel) {
       px.desenharItens(ctx, tema, camera, laco.tempo);
-      mundo.arteTerreno.desenharPerigos(ctx, tema, camera);
+      // Espinhos já vêm na tela pré-desenhada do terreno em pixel.
+      if (!px.espinhosNaTela) mundo.arteTerreno.desenharPerigos(ctx, tema, camera);
     } else {
       mundo.arteTerreno.desenhar(ctx, tema, camera, laco.tempo, sala.area);
     }
@@ -346,8 +347,12 @@ function quadro(alpha, dtReal) {
   // 9 · água — DEPOIS das entidades, de propósito: quem entra nela precisa
   //     aparecer submerso, e isso só acontece com a lâmina por cima.
   // Movimento reduzido: a lâmina e o que boia nela andam a 1/3, como o resto.
-  render.camada(1, (ctx) => mundo.arteTerreno.desenharAgua(ctx, tema, camera,
-    render.movimentoReduzido ? laco.tempo * 0.33 : laco.tempo));
+  render.camada(1, (ctx) => {
+    const tAgua = render.movimentoReduzido ? laco.tempo * 0.33 : laco.tempo;
+    if (!(terrenoPixel && px.desenharAgua(ctx, tema, camera, tAgua))) {
+      mundo.arteTerreno.desenharAgua(ctx, tema, camera, tAgua);
+    }
+  });
 
   // 10 · névoa rasteira + partículas
   desenharNevoa(render, mundo);
@@ -359,7 +364,7 @@ function quadro(alpha, dtReal) {
   });
   // A moldura de galho e folha é de floresta aberta; embaixo da terra quem
   // faz a profundidade são as raízes do subsolo.
-  if (!subterranea) desenharPrimeiroPlano(render, mundo);
+  if (!subterranea && !(px && desenharMolduraPixel(render, mundo))) desenharPrimeiroPlano(render, mundo);
 
   // 12 · composição
   render.finalizar(dtReal);

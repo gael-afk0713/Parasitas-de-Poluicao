@@ -1,0 +1,19 @@
+{
+ "celula": [
+  28,
+  30
+ ],
+ "pivo": [
+  14,
+  29
+ ],
+ "escala": 2,
+ "animacoes": {
+  "pedra": {
+   "linha": 0,
+   "quadros": 1,
+   "fps": 0,
+   "repete": false
+  }
+ }
+}

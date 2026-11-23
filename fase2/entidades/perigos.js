@@ -33,6 +33,14 @@ import {
   frenteDeFogo, chamaDe, focoDeLuz, desenharAnimal,
 } from '../render/catastrofe.js';
 import { TILE, SOLIDO } from '../mundo/terreno.js';
+import { desenharObjeto, desenharBicho, linhaFogo } from '../render/pixel-arte.js';
+
+/** Fogo em pixel (16x24 de arte): `escala` 1 = um tile de largura. */
+function fogoPixel(ctx, area, x, y, t, forca, fase = 0, escala = 1) {
+  const s = 0.4 + 0.6 * forca;
+  return desenharObjeto(ctx, 'fogo', linhaFogo(area), x, y, t,
+    { fase, sx: escala, sy: escala * s, alfa: Math.min(1, forca * 1.5) });
+}
 
 /** Força do fogo NESTA sala, 0..1 (1 = sala suja; 0 a partir de ~55% de pureza). */
 function vivoFogo(mundo) {
@@ -100,7 +108,9 @@ export class Fogo {
     ctx.beginPath();
     ctx.ellipse(this.xc, this.yChao, TILE * 0.62, 5, 0, 0, TAU);
     ctx.fill();
-    if (this.forca > 0.03) {
+    const pixel = this.forca > 0.03
+      && fogoPixel(ctx, this._mundo?.sala?.area, this.xc, this.yChao + 1, ta, this.forca, this.cx * 1.7);
+    if (this.forca > 0.03 && !pixel) {
       frenteDeFogo(ctx, {
         x0: this.x - 4, x1: this.x + TILE + 4, passo: 6, yEm: () => this.yChao + 1,
         escala: 24 * (0.4 + 0.6 * this.forca), t: ta, semente: this.cx * 31 + this.cy,
@@ -221,6 +231,12 @@ export class TroncoCaindo {
     ctx.globalAlpha *= alfa;
     ctx.translate(x, y);
     ctx.rotate(giro);
+    // Pixel: o galho (88 px) com a chama em pixel acesa na ponta.
+    if (desenharObjeto(ctx, 'galho', 'caindo', 0, 0, 0)) {
+      fogoPixel(ctx, this._mundo?.sala?.area, 0, -76, tempoArte(this._mundo, this.t), 1, this.cx);
+      ctx.restore();
+      return;
+    }
     // Grande o bastante pra ler como AMEAÇA ao lado do Guardião.
     ctx.scale(1.35, 1.35);
     // Galho: tora carbonizada com um toco de galho quebrado.
@@ -347,6 +363,17 @@ export class Fumaca {
     // Mais ESCURA que o ar em volta: clara, ela lia como neblina bonita ou
     // como foco de luz — nunca como veneno.
     const cor = misturarHex(misturarHex('#221f14', tema.bruma, 0.2), '#56642a', 0.2);
+    {
+      // Pixel: nuvens pontilhadas (dither), escala inteira de meio em meio.
+      let ok = true;
+      const ta = tempoArte(this._mundo, this.t);
+      this._blocos().forEach(([x, y, r], i) => {
+        const e = Math.max(1, Math.round(r / 40 * 2) / 2);
+        ok = desenharObjeto(ctx, 'fumaca', 'abc'[i % 3], x, y, ta * 0.8 + i,
+          { escala: e, alfa: 0.8 * d }) && ok;
+      });
+      if (ok) return;
+    }
     for (const [x, y, r] of this._blocos()) {
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       // Densa, mas não a ponto de apagar o próprio Guardião: quem joga
@@ -487,6 +514,7 @@ export class BichoPreso {
     const preso = 1 - this.solta;
     const comPrisao = preso > 0.02 && this.estado !== 'fugindo';
 
+    if (this._desenharPixel(ctx, x, some, preso, comPrisao)) return;
     ctx.save();
     ctx.globalAlpha *= some;
     // Prisão, a parte de TRÁS: o anel de fogo queima dos dois lados.
@@ -525,6 +553,46 @@ export class BichoPreso {
       else if (this.prisao === 'arame') this._arame(ctx, preso);
     }
     ctx.restore();
+  }
+
+  /** O bicho e a prisão em pixel art. false = folhas ainda não carregaram. */
+  _desenharPixel(ctx, x, some, preso, comPrisao) {
+    const ta = tempoArte(this._mundo, this.t);
+    const area = this._mundo?.sala?.area;
+    let anim = 'deitado', tq = ta, quadro = null;
+    if (this.estado === 'levantando') {
+      anim = this.tl < 1 ? 'deitado' : 'andar';
+      quadro = 0;
+    } else if (this.estado === 'fugindo') anim = 'correr';
+    const esp = this.estado === 'fugindo' ? this.dir : -this.dir;
+    ctx.save();
+    ctx.globalAlpha *= some;
+    if (this.prisao === 'fogo' && comPrisao) {
+      for (const lado of [-1, 1]) {
+        if (!fogoPixel(ctx, area, this.xc + lado * 54, this.yChao + 1, ta, preso, lado, 1.25)) {
+          ctx.restore(); return false;
+        }
+      }
+    }
+    if (!desenharBicho(ctx, this.especie, anim, x, this.yChao + 2, tq, { esp, quadro, fase: this.h * 5 })) {
+      ctx.restore(); return false;
+    }
+    if (comPrisao) {
+      const abre = 1 - preso;
+      if (this.prisao === 'tora') {
+        // Por cima do quadril e das pernas: cabeça e lombo ficam à vista.
+        desenharObjeto(ctx, 'tora', 'tora', this.xc + this.dir * 10, this.yChao + 6 - abre * 6, 0,
+          { alfa: preso, rot: -0.12 * this.dir, esp: this.dir });
+      } else if (this.prisao === 'piche') {
+        desenharObjeto(ctx, 'piche', 'piche', this.xc, this.yChao + 2, 0,
+          { alfa: preso, sx: 0.4 + 0.6 * preso, sy: Math.max(0.2, preso) });
+      } else if (this.prisao === 'arame') {
+        desenharObjeto(ctx, 'arame', 'arame', this.xc, this.yChao - abre * 20, 0,
+          { alfa: preso, sx: 1 + abre * 0.4 });
+      }
+    }
+    ctx.restore();
+    return true;
   }
 
   _tora(ctx, tema, k, ch) {

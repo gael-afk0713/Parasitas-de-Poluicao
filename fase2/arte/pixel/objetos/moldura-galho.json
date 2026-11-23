@@ -1,0 +1,25 @@
+{
+ "celula": [
+  96,
+  112
+ ],
+ "pivo": [
+  0,
+  0
+ ],
+ "escala": 2,
+ "animacoes": {
+  "seco": {
+   "linha": 0,
+   "quadros": 2,
+   "fps": 0,
+   "repete": false
+  },
+  "vivo": {
+   "linha": 1,
+   "quadros": 2,
+   "fps": 0,
+   "repete": false
+  }
+ }
+}
