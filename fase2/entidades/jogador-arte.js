@@ -40,6 +40,7 @@ import {
 import { ESTADOS } from './jogador.js';
 import { luzRadial } from '../render/renderizador.js';
 import { SpriteGuardiao } from './jogador-sprite.js';
+import { GuardiaoPixel } from '../render/pixel-arte.js';
 
 /* ------------------------------------------------------------ proporções --
    Origem do desenho: PÉS do personagem, olhando para a direita, y negativo
@@ -99,6 +100,10 @@ export class ArteJogador {
        casos: são baratas e mantêm a troca instantânea. */
     this.sprite = new SpriteGuardiao();
     this.usarSprite = true;
+    /* Pixel art (`arte/pixel/guardiao/`) tem prioridade sobre a folha por IA;
+       se ela não carregar, vale a folha, e sem as duas, o desenho em código. */
+    this.pixel = new GuardiaoPixel();
+    this.usarPixel = true;
   }
 
   /** `v` 0..1 = pureza média do mundo. Sobe devagar, de propósito. */
@@ -116,6 +121,7 @@ export class ArteJogador {
     this._passoCauda(dt, j);
     this._passoOrelhas(dt, j);
     this.sprite.atualizar(dt, j);
+    this.pixel.avancar(dt);
 
     // Piscada: intervalo irregular, senão vira metrônomo.
     this._proxPiscada -= dt;
@@ -241,6 +247,10 @@ export class ArteJogador {
    * @param {import('../render/paleta.js').Tema} tema
    */
   desenhar(ctx, j, tema) {
+    if (this.usarPixel && this.pixel.pronto) {
+      this._desenharPixel(ctx, j, tema);
+      return;
+    }
     if (this.usarSprite && this.sprite.pronto) {
       this._desenharSprite(ctx, j, tema);
       return;
@@ -288,6 +298,44 @@ export class ArteJogador {
     this._cabeca(ctx, j, cores, tema, pose);
 
     ctx.restore();
+
+    this._ataque(ctx, j, tema);
+  }
+
+  /** O Guardião em pixel art: o estado escolhe a animação do atlas. */
+  _desenharPixel(ctx, j, tema) {
+    if (!j.visivel) return;
+    this._canto(ctx, j, tema);
+    // A escolha da pose é a mesma da folha antiga; aqui ela só vira o nome
+    // de uma animação do atlas em pixel.
+    const nome = this.sprite.quadro(j).nome;
+    let anim = 'parado', quadro = null;
+    if (nome === 'morte') anim = 'morte';
+    else if (nome === 'dano') anim = 'dano';
+    else if (nome.startsWith('canto')) anim = 'canto';
+    else if (nome === 'investida') anim = 'investida';
+    else if (nome.startsWith('ataque')) {
+      // Quadro pelo progresso REAL do golpe, não pelo relógio.
+      anim = j.noChao ? 'ataque' : 'ataque-ar';
+      const t = clamp01(1 - j.ataqueRestante / 0.22);
+      const n = anim === 'ataque' ? 4 : 3;
+      quadro = { linha: anim === 'ataque' ? 8 : 9, q: Math.min(n - 1, Math.floor(t * n)) };
+    } else if (nome === 'parede') anim = 'parede';
+    else if (nome === 'planeio') anim = 'planeio';
+    else if (nome === 'saltoDuplo') anim = 'salto-duplo';
+    else if (nome === 'saltoParede') anim = 'salto-parede';
+    else if (nome === 'subindo') anim = 'subindo';
+    else if (nome === 'apice') anim = 'apice';
+    else if (nome === 'caindo') anim = 'caindo';
+    else if (nome === 'agachado') anim = 'aterrissar';
+    else if (nome.startsWith('corrida')) anim = 'correndo';
+
+    let dir = j.direcao;
+    if (anim === 'parede' && j.naParede) dir = j.naParede;
+    const sx = 1 + (j.esticar - 1) * 0.35;
+    const sy = 1 + (j.achatar - 1) * 0.35;
+    const rot = anim === 'investida' || anim === 'salto-duplo' ? 0 : j.inclinacao * 0.4;
+    this.pixel.desenhar(ctx, anim, j.centroX, j.pesY, { dir, sx, sy, rot, quadro });
 
     this._ataque(ctx, j, tema);
   }

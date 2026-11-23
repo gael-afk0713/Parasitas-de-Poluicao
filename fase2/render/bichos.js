@@ -24,6 +24,15 @@ import { clamp01, lerp, hash2, misturarHex } from '../core/mat.js';
 import { VAZIO, SOLIDO } from '../mundo/terreno.js';
 import { silhueta, tingir } from './silhuetas.js';
 import { pertoDePerigo } from '../mundo/perigo.js';
+import { desenharBicho } from './pixel-arte.js';
+
+/* O sprite em pixel art (arte/pixel/bichos) de cada silhueta, na mesma
+   ordem das tabelas abaixo: [arquivo, animação]. */
+const PIXEL_CHAO = [['tucano', 'pousado'], ['arara', 'pousado'], ['macaco', 'sentado'],
+  ['tatu', 'pastar'], ['quati', 'pastar'], ['sapo', 'parado'], ['beijaflor', 'pairar'],
+  ['coruja', 'pousado'], ['tartaruga', 'andar'], ['quati', 'deitado']];
+const PIXEL_PEND = [['preguica', 'pendurado'], ['macaco', 'pendurado'], ['morcego', 'pendurado'],
+  ['cobra', 'balancar'], ['macaco', 'pendurado']];
 
 // [x, y, l, a] no atlas, e a altura do bicho no jogo (px).
 const CHAO = [
@@ -148,8 +157,15 @@ export class Bichos {
         ? clamp01(1 - (pureza - 0.15 - b.ordem * 0.15) / 0.2)
         : clamp01((pureza - 0.55 - b.ordem * 0.25) / 0.15))
         * (1 - (this._medo.get(b) ?? 0));
+      if (alfa < 0.02 || (b.urubu && !comUrubus)) continue;
+      {
+        const [nome, anim] = b.urubu ? ['urubu', 'pousado'] : PIXEL_CHAO[CHAO.indexOf(b.tipo)] ?? [];
+        // Bicho que anda fica no primeiro quadro: parado no lugar, não marchando.
+        const tq = anim === 'andar' ? 0 : tAnim;
+        if (nome && desenharBicho(ctx, nome, anim, b.x, b.y + 2, tq, { esp: b.esp, alfa, fase: b.h * 9 })) continue;
+      }
       const atlas = b.urubu ? aUrubu : aChao;
-      if (alfa < 0.02 || !atlas || (b.urubu && !comUrubus)) continue;
+      if (!atlas) continue;
       const [x, y, w, h] = b.tipo.r;
       const alt = b.tipo.alt * ESCALA, larg = alt * w / h;
       const resp = 1 + Math.sin(tAnim * 1.6 + b.h * 40) * 0.02;
@@ -160,10 +176,12 @@ export class Bichos {
       ctx.drawImage(tingir(atlas, b.urubu ? corUrubu : cor), x, y, w, h, -larg / 2, -alt, larg, alt);
       ctx.restore();
     }
-    if (!aPend) return;
     for (const b of this.pend) {
       const alfa = clamp01((pureza - 0.6 - b.ordem * 0.2) / 0.15) * (1 - (this._medo.get(b) ?? 0));
       if (alfa < 0.02) continue;
+      const [nome, anim] = PIXEL_PEND[PENDURADOS.indexOf(b.tipo)] ?? [];
+      if (nome && desenharBicho(ctx, nome, anim, b.x, b.y - 1, tAnim, { esp: b.esp, alfa, fase: b.h * 9 })) continue;
+      if (!aPend) continue;
       const [x, y, w, h] = b.tipo.r;
       const alt = b.tipo.alt * ESCALA, larg = alt * w / h;
       ctx.save();

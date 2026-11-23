@@ -18,6 +18,9 @@ import {
 } from './render/parallax.js';
 import { desenharParticulas, desenharNevoa } from './render/particulas.js';
 import { desenharSubsolo } from './render/subsolo.js';
+// Cenário em pixel art: se as imagens não carregarem, vale o desenho em código.
+import { desenharMontanhas, TerrenoPixel } from './render/pixel-arte.js';
+import * as parallaxModulo from './render/parallax.js';
 import { nomeArea } from './render/paleta.js';
 import { criarEntidade } from './entidades/catalogo.js';
 import { desenharSufoco } from './entidades/perigos.js';
@@ -186,6 +189,25 @@ function interfaceDoQuadro() {
   }
 }
 
+/* ------------------------------------------------------------- pixel art -- */
+
+/* `?antigo` na URL volta pro cenário desenhado em código (pra comparar). */
+const usarPixelArte = !new URLSearchParams(location.search).has('antigo');
+const pixelDaSala = { sala: null, arte: null };
+
+/** Poça de luz + montanhas em pixel + feixes. false = imagens não prontas. */
+function desenharMontanhasPixel(sala) {
+  const p = parallaxModulo;
+  p.desenharBrilhoDeFundo?.(render, sala, mundo);
+  if (!desenharMontanhas(render, sala, mundo)) {
+    // Ainda carregando: o parallax antigo desenha (o brilho dele repete,
+    // mas é só nos primeiros quadros).
+    return false;
+  }
+  p.desenharRaios?.(render, sala, mundo);
+  return true;
+}
+
 /* ------------------------------------------------------------------ quadro -- */
 
 function quadro(alpha, dtReal) {
@@ -203,8 +225,17 @@ function quadro(alpha, dtReal) {
   // Sala embaixo da terra: fundo de terra e raízes no lugar de céu,
   // horizonte e parallax de floresta (ver render/subsolo.js).
   const subterranea = !!sala.def.subterranea;
+  // O terreno em pixel art é montado uma vez por sala (ver render/pixel-arte.js).
+  if (pixelDaSala.sala !== sala) {
+    pixelDaSala.sala = sala;
+    pixelDaSala.arte = usarPixelArte
+      ? new TerrenoPixel(sala.terreno, sala.area, subterranea, sala.def.semente ?? 7) : null;
+  }
+  const px = pixelDaSala.arte;
   if (subterranea) {
     desenharSubsolo(render, sala, mundo);
+  } else if (px && desenharMontanhasPixel(sala)) {
+    // montanhas em pixel no lugar do horizonte e das camadas vetoriais
   } else {
     // 1 · céu
     render.desenharCeu(sala.altura, laco.tempo, anguloLuzArea(sala.area));
@@ -221,16 +252,31 @@ function quadro(alpha, dtReal) {
   });
 
   // 7 · terreno (inclui plataformas e perigos)
-  render.camada(1, (ctx) => mundo.arteTerreno.desenhar(ctx, tema, camera, laco.tempo, sala.area));
+  let terrenoPixel = false;
+  render.camada(1, (ctx) => {
+    if (px) {
+      px.desenharArvores(ctx, tema, camera);   // árvores ATRÁS do chão
+      terrenoPixel = px.desenhar(ctx, tema);
+    }
+    if (terrenoPixel) {
+      px.desenharItens(ctx, tema, camera, laco.tempo);
+      mundo.arteTerreno.desenharPerigos(ctx, tema, camera);
+    } else {
+      mundo.arteTerreno.desenhar(ctx, tema, camera, laco.tempo, sala.area);
+    }
+  });
   render.emissivo(1, (ctx) => {
-    mundo.arteTerreno.desenharLuz(ctx, tema);
+    if (!terrenoPixel) mundo.arteTerreno.desenharLuz(ctx, tema);
     mundo.arteTerreno.desenharLuzEspeciais(ctx, tema, camera, laco.tempo);
   });
 
   // 7b · decoração de chão — depois do terreno, antes das entidades: ela
   //      pertence ao cenário, não deve tapar inimigo nem jogador.
-  render.camada(1, (ctx) => mundo.decor.desenhar(ctx, tema));
-  render.emissivo(1, (ctx) => mundo.decor.desenharLuz(ctx, tema));
+  //      (Com o terreno em pixel, os itens de pixel art fazem esse papel.)
+  if (!terrenoPixel) {
+    render.camada(1, (ctx) => mundo.decor.desenhar(ctx, tema));
+    render.emissivo(1, (ctx) => mundo.decor.desenharLuz(ctx, tema));
+  }
   // 7c · as aves pousadas nas bordas — reagem ao jogador (ver render/fauna.js)
   // (embaixo da terra não tem ave pousada)
   if (!subterranea) render.camada(1, (ctx) => mundo.fauna?.desenhar(ctx, tema, laco.tempo, render.movimentoReduzido));

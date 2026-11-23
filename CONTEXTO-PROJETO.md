@@ -1400,11 +1400,13 @@ por enquanto ("depois te peço outras áreas"), como SILHUETA TINGIDA:
   cheia sai colocando cada imagem (`insert_fill`) numa página do tamanho
   exato no design técnico "Página técnica em branco" e exportando em PNG.
 
-### Repaginada em pixel art (nov/2026, PROPOSTA aprovada, ainda FORA do jogo)
+### Repaginada em pixel art (nov/2026, cenário NO JOGO; monstros ainda fora)
 
-O autor quer migrar o visual da Fase 2 pra pixel art. Os assets já foram
-aprovados, mas por pedido dele **ainda não entram no jogo** — nenhum arquivo
-do jogo lê `fase2/arte/pixel/`. Tudo sai de código:
+O autor quer migrar o visual da Fase 2 pra pixel art. Em 23/11/2026 o
+cenário entrou no jogo (`fase2/render/pixel-arte.js`): montanhas, chão,
+plataformas/cavernas, árvores, itens do chão, Guardião e animais. **Parasitas
+e chefes ainda NÃO** (os parasitas estão sendo redesenhados, ver abaixo).
+Tudo sai de código:
 `python fase2/arte/preparar-pixel.py` (cores lidas de `render/paleta.js`).
 - **Grade fixa**: 1 px de arte = 2 px do jogo (tile = 16 px de arte).
   Árvore 64x96 (4x6 tiles); plataforma 64x48 (4x3 tiles) com o chão pisável
@@ -1505,6 +1507,33 @@ do jogo lê `fase2/arte/pixel/`. Tudo sai de código:
     dano, morte (racha e desfaz em cacos).
 - `_previa/animacoes.html` roda todas as animações de chefes, parasitas e
   animais.
+- **Como entrou no jogo** (`render/pixel-arte.js`, ligado em `main.js`):
+  - Montanhas: as 4 camadas em espaço de tela (velocidades .58/.38/.22/.10),
+    repetidas na horizontal; a última linha de cada imagem é esticada até o
+    pé da tela. Substituem `desenharHorizonte` + `desenharParallax`; a poça
+    de luz e os feixes (`desenharBrilhoDeFundo`, `desenharRaios`) continuam.
+    Sala subterrânea segue com `desenharSubsolo`.
+  - Terreno: `TerrenoPixel` monta, uma vez por sala, duas telas em resolução
+    de arte (poluída e restaurada) tile a tile: miolo com `preenchimento-*`
+    (esq/dir nas paredes), superfície com fatias de 16 px dos pedaços
+    `meio-*`/`borda-*` (linha 16 do pedaço = topo do tile), plataformas com as
+    ilhas (4 tiles = uma ilha inteira; outras larguras = pontas + miolo
+    repetido), sala subterrânea com `caverna-*`. A pureza faz o crossfade.
+    Perigos e água continuam em código (`ArteTerreno`). Com o terreno em
+    pixel, `Decor` e o lixo/folhas do Canva (`chao.js`) não são desenhados.
+  - Árvores: em chão de 3 tiles de largura com 5 de ar em cima, longe de
+    perigo, atrás do terreno. Itens: lixo some com a pureza, vida nasce.
+  - Guardião: `GuardiaoPixel` (prioridade sobre a folha por IA, que vira
+    reserva); a pose sai do mesmo `SpriteGuardiao.quadro(j)` e vira o nome da
+    animação; o golpe usa o progresso real do ataque.
+  - Animais: `Bichos` (urubus, fauna da restaurada, pendurados) e as aves de
+    `Fauna` usam `pixel/bichos`. O bicho ferido continua em código.
+  - Tudo cai pro desenho antigo enquanto as imagens não carregam.
+    `fase2.html?antigo` força o cenário antigo, pra comparar.
+- **Parasitas redesenhados (em andamento, fora do jogo)**: estilo novo pixel
+  a pixel (máscara à mão + regra fixa de luz, um olho de lado, uma cor de
+  acento por bicho). Errante aprovado (`arte/parasita-errante-pixel.py`);
+  os outros cinco em `arte/parasitas-novos-pixel.py`, em revisão.
 
 ### Decisões que custaram caro e não devem ser refeitas
 

@@ -25,6 +25,7 @@ import {
 import { VAZIO } from '../mundo/terreno.js';
 // Os bichos PARADOS (urubus na sala suja, fauna que volta na restaurada).
 import { Bichos } from './bichos.js';
+import { desenharBicho } from './pixel-arte.js';
 
 const MAX_AVES = 14;
 
@@ -273,6 +274,14 @@ export class Fauna {
     ctx.lineJoin = 'round';
     for (const a of this.aves) {
       if (a.estado === 'ausente') continue;
+      // Pixel art primeiro (arte/pixel/bichos/ave); sem ela, o desenho em código.
+      {
+        const pousada = a.estado === 'pousado';
+        const alfa = a.estado === 'voando' ? clamp01((2.8 - a.t) / 0.6) : 1;
+        const dir = pousada ? a.dir : (a.vx < 0 ? -1 : a.vx > 0 ? 1 : a.dir);
+        if (desenharBicho(ctx, 'ave', pousada ? 'pousado' : 'voar', a.x, a.y + (pousada ? 1 : 0),
+          tempo, { esp: dir, alfa, fase: a.h * 7 })) continue;
+      }
       if (a.estado === 'pousado') this._pousada(ctx, a, tempo, corpo, peito);
       else this._voando(ctx, a, tempo, corpo);
     }
