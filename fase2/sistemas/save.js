@@ -51,6 +51,11 @@ function lerLocal(info) {
   } catch { return null; }
 }
 
+/** O código escondido do menu ("guardiao") libera a Fase 2 neste navegador. */
+function liberadaPorCodigo() {
+  try { return localStorage.getItem('parasitas-fase2-codigo') === '1'; } catch { return false; }
+}
+
 /** A Fase 1 deste slot terminou (vitória ou colapso)? Só aí a Fase 2 abre. */
 export function fase1Completa(slot) {
   const p = slot?.progresso;
@@ -161,7 +166,7 @@ export class Save {
       /* A Fase 2 é a continuação do save: sem a Fase 1 dele terminada (ou sem
          o slot), não abre — e não grava nada, pra não criar progresso de
          Fase 2 num save que nem chegou lá. */
-      if (!fase1Completa(slot)) {
+      if (!fase1Completa(slot) && !(slot && liberadaPorCodigo())) {
         this.disponivel = false;
         this.bloqueado = true;
         this._estado('a Fase 1 deste save ainda não terminou');

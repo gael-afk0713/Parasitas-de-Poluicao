@@ -195,9 +195,31 @@ function fase1Completa(save) {
   const p = save?.progresso;
   return !!(p && (p.vitoriaAlcancada || p.colapsada));
 }
+// Código escondido: digitar "guardiao" no menu libera a Fase 2 neste
+// navegador, sem terminar a Fase 1 (só o botão da Fase 2; o Continuar segue
+// a regra normal). Mesma chave lida por fase2/sistemas/save.js.
+const CHAVE_CODIGO_FASE2 = 'parasitas-fase2-codigo';
+function fase2PorCodigo() {
+  try { return localStorage.getItem(CHAVE_CODIGO_FASE2) === '1'; } catch { return false; }
+}
+{
+  let digitado = '';
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key.length !== 1) return;
+    digitado = (digitado + e.key.toLowerCase()).slice(-8);
+    if (digitado !== 'guardiao') return;
+    try { localStorage.setItem(CHAVE_CODIGO_FASE2, '1'); } catch { /* aba anônima */ }
+    const sub = document.getElementById('resumo-fase2');
+    if (sub) { sub.textContent = 'Fase 2 desbloqueada!'; sub.hidden = false; }
+    document.getElementById('btn-fase2')?.setAttribute('aria-disabled', 'false');
+    setTimeout(atualizarResumoContinuar, 1500);
+  });
+}
 // O save mais recente que já pode entrar na Fase 2.
 function maisRecenteCompleto(saves) {
-  return maisRecenteDe(Object.fromEntries([1, 2, 3].map((n) => [n, fase1Completa(saves[n]) ? saves[n] : null])));
+  const libera = (s) => fase1Completa(s) || (!!s && fase2PorCodigo());
+  return maisRecenteDe(Object.fromEntries([1, 2, 3].map((n) => [n, libera(saves[n]) ? saves[n] : null])));
 }
 // O botão da Fase 2 diz qual save ele abre, ou o que falta pra liberar.
 function atualizarBotaoFase2(saves) {
@@ -208,7 +230,7 @@ function atualizarBotaoFase2(saves) {
   botao.setAttribute('aria-disabled', completo ? 'false' : 'true');
   sub.textContent = completo
     ? [`Save ${completo.slot}`, completo.empresa].filter(Boolean).join(', ')
-    : 'Termine a Fase 1 de um save para liberar';
+    : (fase2PorCodigo() ? 'Crie um save para jogar' : 'Termine a Fase 1 de um save para liberar');
   sub.hidden = false;
 }
 // A cópia da Fase 2 que fica neste navegador (ver fase2/sistemas/save.js).
