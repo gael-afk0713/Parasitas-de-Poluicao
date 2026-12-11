@@ -203,17 +203,32 @@ function fase2PorCodigo() {
   try { return localStorage.getItem(CHAVE_CODIGO_FASE2) === '1'; } catch { return false; }
 }
 {
-  let digitado = '';
-  document.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key.length !== 1) return;
-    digitado = (digitado + e.key.toLowerCase()).slice(-8);
-    if (digitado !== 'guardiao') return;
+  const liberar = () => {
     try { localStorage.setItem(CHAVE_CODIGO_FASE2, '1'); } catch { /* aba anônima */ }
     const sub = document.getElementById('resumo-fase2');
     if (sub) { sub.textContent = 'Fase 2 desbloqueada!'; sub.hidden = false; }
     document.getElementById('btn-fase2')?.setAttribute('aria-disabled', 'false');
     setTimeout(atualizarResumoContinuar, 1500);
+  };
+  // Teclado: digitar a palavra em qualquer lugar do menu.
+  let digitado = '';
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key.length !== 1) return;
+    digitado = (digitado + e.key.toLowerCase()).slice(-8);
+    if (digitado === 'guardiao') liberar();
+  });
+  // Toque (iPad/celular, sem teclado): 5 toques seguidos no título abrem a
+  // caixa pra digitar o código.
+  let toques = 0, ultimo = 0;
+  document.querySelector('.titulo')?.addEventListener('click', () => {
+    const agora = Date.now();
+    toques = agora - ultimo < 700 ? toques + 1 : 1;
+    ultimo = agora;
+    if (toques < 5) return;
+    toques = 0;
+    const codigo = window.prompt('Código:');
+    if (codigo && codigo.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'guardiao') liberar();
   });
 }
 // O save mais recente que já pode entrar na Fase 2.
