@@ -218,18 +218,48 @@ function fase2PorCodigo() {
     digitado = (digitado + e.key.toLowerCase()).slice(-8);
     if (digitado === 'guardiao') liberar();
   });
-  // Toque (iPad/celular, sem teclado): 5 toques seguidos no título abrem a
-  // caixa pra digitar o código.
+  // Toque (iPad/celular, sem teclado): 5 toques seguidos no título abrem um
+  // campo pra digitar o código. `pointerdown` (não `click`): no iPad toque
+  // rápido vira zoom de duplo toque e o click some. Campo próprio, não
+  // `prompt()`, que o Safari bloqueia em alguns modos.
+  const normal = (t) => t.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const abrirCampo = () => {
+    if (document.getElementById('campo-codigo')) return;
+    const caixa = document.createElement('form');
+    caixa.id = 'campo-codigo';
+    caixa.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;'
+      + 'display:flex;gap:8px;padding:14px;background:#15120e;border:1px solid #6b5a3a;border-radius:10px;'
+      + 'box-shadow:0 10px 40px rgba(0,0,0,.6)';
+    caixa.innerHTML = '<input type="text" autocomplete="off" autocapitalize="off" placeholder="Código"'
+      + ' style="font-size:18px;padding:8px 10px;width:170px;border-radius:6px;border:1px solid #6b5a3a;background:#0b0a08;color:#efe8d6">'
+      + '<button type="submit" style="font-size:16px;padding:8px 14px;border-radius:6px;border:0;background:#d99a35;color:#15120e;font-weight:700">OK</button>'
+      + '<button type="button" aria-label="Fechar" style="font-size:16px;padding:8px 12px;border-radius:6px;border:0;background:#3a3226;color:#efe8d6">✕</button>';
+    const campo = caixa.querySelector('input');
+    caixa.querySelector('button[type=button]').addEventListener('click', () => caixa.remove());
+    caixa.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (normal(campo.value) === 'guardiao') { liberar(); caixa.remove(); }
+      else { campo.value = ''; campo.placeholder = 'Código errado'; }
+    });
+    document.body.appendChild(caixa);
+    campo.focus();
+  };
   let toques = 0, ultimo = 0;
-  document.querySelector('.titulo')?.addEventListener('click', () => {
-    const agora = Date.now();
-    toques = agora - ultimo < 700 ? toques + 1 : 1;
-    ultimo = agora;
-    if (toques < 5) return;
-    toques = 0;
-    const codigo = window.prompt('Código:');
-    if (codigo && codigo.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'guardiao') liberar();
-  });
+  const titulo = document.querySelector('.titulo');
+  if (titulo) {
+    titulo.style.touchAction = 'manipulation';
+    titulo.style.webkitUserSelect = 'none';
+    titulo.style.userSelect = 'none';
+    titulo.style.cursor = 'pointer';
+    titulo.addEventListener('pointerdown', () => {
+      const agora = Date.now();
+      toques = agora - ultimo < 1000 ? toques + 1 : 1;
+      ultimo = agora;
+      if (toques < 5) return;
+      toques = 0;
+      abrirCampo();
+    });
+  }
 }
 // O save mais recente que já pode entrar na Fase 2.
 function maisRecenteCompleto(saves) {
